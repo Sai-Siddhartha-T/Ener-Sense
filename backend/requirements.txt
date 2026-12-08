@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+pandas
+numpy
+scikit-learn
+statsmodels
+python-dateutil
+pydantic
+prophet ; python_version >= "3.8"
+xgboost
+tensorflow>=2.5.0; python_version >= "3.8"
