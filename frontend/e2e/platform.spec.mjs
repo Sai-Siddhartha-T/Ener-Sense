@@ -85,6 +85,10 @@ for (const [width, height] of [
         await expect(dropdown).toHaveValue(original);
       }
       if (id === "maintenance") {
+        const scheduled = page.locator(".calendar button:enabled").first();
+        await scheduled.click();
+        await expect(scheduled).toHaveAttribute("aria-pressed", "true");
+        await page.getByText("Show all dates").click();
         const note = "Playwright " + Date.now();
         await page.getByText("Add work order").click();
         await page.getByLabel("Due date").fill("2030-04-03");
@@ -98,6 +102,15 @@ for (const [width, height] of [
         page.once("dialog", (d) => d.accept());
         await row.getByText("Delete").click();
         await expect(row).toHaveCount(0);
+      }
+      if (id === "map") {
+        await page.getByLabel("Inspect city").selectOption("Pune");
+        await expect(page.getByRole("heading", { name: "Pune" })).toBeVisible();
+        await page.screenshot({ path: testInfo.outputPath("map.png") });
+      }
+      if (id === "household") {
+        await page.getByLabel("Household profile").selectOption("U0002");
+        await expect(page.getByLabel("Household profile")).toHaveValue("U0002");
       }
       if (id === "simulator") {
         await page.getByLabel("Assumed INR").fill("100");
@@ -118,6 +131,9 @@ for (const [width, height] of [
         });
       }
     }
+    await page.locator(".profile").click();
+    await page.getByText("Sign out").click();
+    await expect(page.getByLabel("Username")).toBeVisible();
     expect(errors).toEqual([]);
   });
 }

@@ -165,14 +165,24 @@ export default function Maintenance({ scope, user, version, refresh }) {
             <input
               type="month"
               value={month}
-              onChange={(e) => {change(e.target.value);selectDay("")}}
+              onChange={(e) => {
+                change(e.target.value);
+                selectDay("");
+              }}
             />
           </label>
         }
       >
-        {orders.length>0 && <Calendar month={month||orders.at(-1).due.slice(0,7)} orders={orders} day={day} onChoose={selectDay}/>}
+        {orders.length > 0 && (
+          <Calendar
+            month={month || orders.at(-1).due.slice(0, 7)}
+            orders={orders}
+            day={day}
+            onChoose={selectDay}
+          />
+        )}
         <Table
-          rows={orders.filter((r) => r.due.startsWith(day||month))}
+          rows={orders.filter((r) => r.due.startsWith(day || month))}
           columns={[
             ["Due", "due"],
             ["Station", "station"],
@@ -212,18 +222,40 @@ export default function Maintenance({ scope, user, version, refresh }) {
   );
 }
 
-function Calendar({month,orders,day,onChoose}){
- const [year,m]=month.split('-').map(Number)
- const start=new Date(year,m-1,1)
- const length=new Date(year,m,0).getDate()
- return <div className="mb-5">
- <div className="row mb-3"><b>{start.toLocaleString('en',{month:'long',year:'numeric'})}</b>
- {day&&<button onClick={()=>onChoose('')}>Show all dates</button>}</div>
- <div className="calendar">{['Su','Mo','Tu','We','Th','Fr','Sa'].map(x=><small key={x}>{x}</small>)}
- {Array.from({length},(_,i)=>{
- const date=month+'-'+String(i+1).padStart(2,'0')
- const list=orders.filter(r=>r.due===date)
- return <button key={date} disabled={!list.length} aria-pressed={date===day} style={i===0?{gridColumnStart:start.getDay()+1}:undefined}
- title={list.map(x=>x.station).join(', ')} onClick={()=>onChoose(day===date?'':date)}>{i+1}{list.length>0&&<span>{list.length} due</span>}</button>
- })}</div></div>
+function Calendar({ month, orders, day, onChoose }) {
+  const [year, m] = month.split("-").map(Number);
+  const start = new Date(year, m - 1, 1);
+  const length = new Date(year, m, 0).getDate();
+  return (
+    <div className="mb-5">
+      <div className="row mb-3">
+        <b>{start.toLocaleString("en", { month: "long", year: "numeric" })}</b>
+        {day && <button onClick={() => onChoose("")}>Show all dates</button>}
+      </div>
+      <div className="calendar">
+        {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((x) => (
+          <small key={x}>{x}</small>
+        ))}
+        {Array.from({ length }, (_, i) => {
+          const date = month + "-" + String(i + 1).padStart(2, "0");
+          const list = orders.filter((r) => r.due === date);
+          return (
+            <button
+              key={date}
+              disabled={!list.length}
+              aria-pressed={date === day}
+              style={
+                i === 0 ? { gridColumnStart: start.getDay() + 1 } : undefined
+              }
+              title={list.map((x) => x.station).join(", ")}
+              onClick={() => onChoose(day === date ? "" : date)}
+            >
+              {i + 1}
+              {list.length > 0 && <span>{list.length} due</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
