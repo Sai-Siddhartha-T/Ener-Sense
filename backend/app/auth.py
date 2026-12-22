@@ -5,26 +5,44 @@ import time
 from collections import defaultdict, deque
 from threading import Lock
 
-from argon2 import PasswordHasher
-from argon2.exceptions import VerifyMismatchError
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field
 from sqlalchemy import delete
 
 from app.db import ROLES, Session, database
 from app.models import Household, Login, User
 
 router = APIRouter()
-ph = PasswordHasher()
-dummy = ph.hash(secrets.token_urlsafe())
 attempts = defaultdict(deque)
 guard = Lock()
 cookie = "enersense_session"
 
 
-class Credentials(BaseModel):
-    name: str = Field(pattern="^[a-zA-Z0-9_.-]{2,48}$")
-    password: SecretStr = Field(min_length=12, max_length=128)
+class GoogleCredential(BaseModel):
+    credential: str = Field(min_length=30, max_length=8192)
+
+
+def google_profile(credential):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    if not client_id:
+        raise HTTPException(503, "Google sign-in is not configured. Set GOOGLE_CLIENT_ID and restart the API.")
+    try:
+        response = httpx.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": credential},
+            timeout=8,
+        )
+        response.raise_for_status()
+        info = response.json()
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(401, "Google could not verify this sign-in. Please try again.") from None
+    if info.get("aud") != client_id or info.get("email_verified") != "true":
+        raise HTTPException(401, "Google account verification failed.")
+    subject, email = info.get("sub"), info.get("email", "").strip().lower()
+    if not subject or not email:
+        raise HTTPException(401, "Google did not return a verified email.")
+    return subject, email
 
 
 def create(db, credentials, role, household=None):
@@ -74,10 +92,8 @@ operations = allow("Station Operator", "Maintenance Engineer")
 analyst = allow("Energy Analyst")
 
 
-@router.post("/login")
-def login(
-    body: Credentials, response: Response, request: Request, db=Depends(database)
-):
+@router.post("/auth/google")
+def google_login(body: GoogleCredential, response: Response, request: Request, db=Depends(database)):
     now = time.time()
     with guard:
         queue = attempts[request.client.host]
@@ -86,25 +102,26 @@ def login(
         if len(queue) >= 10:
             raise HTTPException(429, "Try again in one minute")
         queue.append(now)
-    user = db.get(User, body.name)
-    try:
-        ph.verify(user.password if user else dummy, body.password.get_secret_value())
-    except VerifyMismatchError:
-        raise HTTPException(401, "Invalid credentials") from None
-    if not user:
-        raise HTTPException(401, "Invalid credentials")
+    subject, email = google_profile(body.credential)
+    user = db.query(User).filter((User.google_sub == subject) | (User.name.ilike(email))).first()
+    if user:
+        if user.google_sub and user.google_sub != subject:
+            raise HTTPException(409, "This email is linked to another Google account.")
+        user.google_sub = subject
+        db.commit()
+    else:
+        role = os.getenv("GOOGLE_NEW_USER_ROLE", "Consumer")
+        if role not in ROLES:
+            raise HTTPException(503, "Google account role is not configured correctly.")
+        user = User(name=email, role=role, household=None, password=None, google_sub=subject)
+        db.add(user)
+        db.commit()
     token = secrets.token_urlsafe(32)
     db.execute(delete(Login).where(Login.expires <= now))
     db.add(Login(token=digest(token), user=user.name, expires=now + 28800))
     db.commit()
-    response.set_cookie(
-        cookie,
-        token,
-        max_age=28800,
-        httponly=True,
-        samesite="strict",
-        secure=os.getenv("SECURE_COOKIE", "1") == "1",
-    )
+    response.set_cookie(cookie, token, max_age=28800, httponly=True, samesite="lax",
+        secure=os.getenv("SECURE_COOKIE", "1") == "1")
     return profile(user)
 
 
@@ -125,7 +142,6 @@ def logout(request: Request, response: Response, db=Depends(database)):
 
 if __name__ == "__main__":
     import argparse
-    import getpass
 
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
@@ -133,9 +149,8 @@ if __name__ == "__main__":
     parser.add_argument("--household")
     args = parser.parse_args()
     with Session() as db:
-        create(
-            db,
-            Credentials(name=args.name, password=getpass.getpass()),
-            args.role,
-            args.household,
-        )
+        password = secrets.token_urlsafe(32)
+        user = User(name=args.name, role=args.role, household=args.household, password=None)
+        db.add(user)
+        db.commit()
+        print(f"Provisioned Google account {user.name}. Link it when signing in with its verified Google email.")

@@ -22,7 +22,8 @@ class User(Base):
     name = Column(String, primary_key=True)
     role = Column(ForeignKey("roles.name"), nullable=False)
     household = Column(ForeignKey("households.id"))
-    password = Column(String, nullable=False)
+    password = Column(String, nullable=True)
+    google_sub = Column(String, unique=True, index=True)
 
 
 class Login(Base):

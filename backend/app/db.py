@@ -35,6 +35,10 @@ def records(df):
 def ingest(db):
     for role in ROLES:
         db.merge(m.Role(name=role))
+    from sqlalchemy import text
+    if engine.dialect.name == "postgresql":
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE users ALTER COLUMN password DROP NOT NULL"))
     for uid, part in households().groupby("user_id"):
         db.merge(m.Household(id=uid, bills=records(part)))
     grid = load_main_df()
