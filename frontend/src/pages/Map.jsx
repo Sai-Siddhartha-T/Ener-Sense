@@ -11,7 +11,6 @@ import {
   use,
   share,
   fmt,
-  Kpis,
 } from "../components/Common";
 const coords = {
   Pune: [73.85535, 18.51957],

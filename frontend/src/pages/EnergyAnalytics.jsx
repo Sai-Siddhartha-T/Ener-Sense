@@ -65,6 +65,9 @@ export default function EnergyAnalytics({ filters }) {
   const res = useData("/analytics" + query({ ...filters, frequency }));
   if (!res.data) return <State {...res} />;
   const { cities, stations, timeline } = res.data;
+  const priority = stations
+    .filter((x) => x.loss_percent != null)
+    .sort((a, b) => b.loss_percent - a.loss_percent)[0];
   const cols = [
     ["Generated MWh", gen],
     ["Demand MWh", use],
@@ -97,6 +100,14 @@ export default function EnergyAnalytics({ filters }) {
         <Table rows={cities} columns={[["City", "city"], ...cols]} />
       </Panel>
       <Panel title="Power stations">
+        {priority && (
+          <p>
+            Review {priority.station_id} first for transmission losses. Its mean
+            recorded loss is {priority.loss_percent.toFixed(2)}%, the highest in
+            this selection. Verify meter alignment before modelling a loss
+            reduction.
+          </p>
+        )}
         <Table rows={stations} columns={[["Station", "station_id"], ...cols]} />
       </Panel>
     </>

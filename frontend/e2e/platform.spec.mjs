@@ -38,7 +38,10 @@ for (const [width, height] of [
     await page.getByLabel("Password").fill(creds.password);
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByText("Smart city twin")).toBeVisible();
-    await page.waitForTimeout(1600);
+    await expect(
+      page.getByText("Active anomalies").locator("..").locator("strong"),
+    ).toHaveText(/^\d+$/);
+    await page.waitForTimeout(900);
     await page.screenshot({ path: testInfo.outputPath("workspace.png") });
     if (width === 1440) {
       await expect(page.locator("canvas")).toBeVisible();
@@ -117,6 +120,7 @@ for (const [width, height] of [
         await page.getByLabel("Assumed kg").fill("25");
         await page.getByText("Run scenario").click();
         await expect(page.getByText("Estimated impact")).toBeVisible();
+        await expect(page.getByText("Planning recommendation")).toBeVisible();
       }
       if (id === "reports") {
         const wait = page.waitForEvent("download");

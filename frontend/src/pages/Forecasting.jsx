@@ -18,8 +18,10 @@ export default function Forecasting({ filters }) {
     [target, pick] = useState(use),
     [horizon, set] = useState(7),
     [request, submit] = useState(null);
+  const [run, retry] = useState(0);
   const res = useData(
     request && "/forecast" + query({ ...filters, ...request }),
+    run,
   );
   const data = res.data,
     rows = data?.results.filter((x) => x.metrics);
@@ -37,6 +39,7 @@ export default function Forecasting({ filters }) {
           onSubmit={(e) => {
             e.preventDefault();
             submit({ target, frequency, model, horizon });
+            retry((v) => v + 1);
           }}
         >
           <Select

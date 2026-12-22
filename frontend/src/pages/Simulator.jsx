@@ -100,6 +100,31 @@ export default function Simulator({ filters, scope, meta }) {
             Valid renewable rows · {data.valid}/{data.rows}. Household share is
             an assumption because profiles have no city link.
           </p>
+          <div className="my-4">
+            <h3>Planning recommendation</h3>
+            {data.after.balance_mwh < 0 ? (
+              <p>
+                The scenario leaves a {fmt(-data.after.balance_mwh)} MWh
+                deficit. Compare demand response or additional supply covering{" "}
+                {data.after.demand_mwh
+                  ? fmt((-100 * data.after.balance_mwh) / data.after.demand_mwh)
+                  : 0}
+                % of modelled demand. Check peak capacity separately.
+              </p>
+            ) : (
+              <p>
+                Supply exceeds or matches demand by{" "}
+                {fmt(data.after.balance_mwh)} MWh. Check hourly peaks and
+                storage limits before counting this energy as available for
+                export.
+              </p>
+            )}
+            {state.efficiency > 0 && !state.household_share && (
+              <p>
+                Set a household share above zero to include efficiency changes.
+              </p>
+            )}
+          </div>
           <Table
             rows={Object.keys(data.before).map((k) => ({ k }))}
             columns={[
