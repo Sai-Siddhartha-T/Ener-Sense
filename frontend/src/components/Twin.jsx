@@ -1,0 +1,102 @@
+import {useMemo,useState,useRef,useLayoutEffect} from 'react'
+import {Canvas,useFrame} from '@react-three/fiber'
+import {OrbitControls,Html,Line,Stars} from '@react-three/drei'
+import {Color,Object3D,Vector3,CatmullRomCurve3,DoubleSide} from 'three'
+import {useReducedMotion} from 'framer-motion'
+import {Maximize2,Minimize2,RotateCcw} from 'lucide-react'
+import {Boundary,gen,use,fmt,Select} from './Common'
+
+function blocks(){
+ const list=[]
+ function box(x,y,z,w,h,d,color){list.push({x,y,z,w,h,d,color})}
+ let seed=171
+ const rand=()=>((seed=(seed*16807)%2147483647)/2147483647)
+ box(0,-.24,0,13,.46,10,'#162847')
+ for(let i=-5;i<=5;i++){
+  box(i*1.1,.01,0,.018,.015,9.9,'#276f99')
+  if(Math.abs(i)<5)box(0,.01,i*1.1,12.9,.015,.019,'#28608d')
+ }
+ for(let i=-4;i<=4;i++)for(let j=-3;j<=3;j++){
+  if(i<-2||i>2&&j>0||j===2&&i<0)continue
+  const x=i*1.1+.55,z=j*1.1+.55
+  const h=.25+rand()**1.4*(3.85-.64*Math.hypot(i,j)),w=.48+rand()*.34
+  box(x,h/2,z,w,h,w,'#214571')
+  box(x,h+.05,z,w*.8,.12,w*.8,'#356598')
+  if(h>2){
+   box(x,h+.32,z,.03,.55,.03,'#77b8fa')
+   box(x,h+.62,z,.065,.07,.065,'#fe895c')
+   box(x-w/2,h/2,z+w/2,.026,h,.026,'#32ced2')
+  }
+  for(let y=.11;y<h-.06;y+=.145){
+   for(let a=-1;a<2;a++){
+    const c=rand()<.55?'#10274b':rand()>.16?'#65dcfe':'#ffd688'
+    box(x+a*w*.29,y,z+w/2,w*.18,.052,.018,c)
+    box(x+w/2,y,z+a*w*.29,.018,.052,w*.18,c)
+   }
+  }
+ }
+ for(let j=0;j<4;j++)for(let i=0;i<6;i++){
+  const x=3.66+i*.41,z=1.26+j*.63
+  box(x,.19,z,.38,.08,.54,'#348af0')
+  box(x,.23,z,.018,.012,.54,'#91d5ff')
+  box(x,.095,z,.06,.19,.06,'#6282bf')
+ }
+ return list
+}
+function City(){
+ const ref=useRef(),boxes=useMemo(blocks,[])
+ useLayoutEffect(()=>{
+ const obj=new Object3D()
+ boxes.forEach(({x,y,z,w,h,d,color},i)=>{
+ obj.position.set(x,y,z);obj.scale.set(w,h,d);obj.updateMatrix()
+ ref.current.setMatrixAt(i,obj.matrix);ref.current.setColorAt(i,new Color(color))
+ })
+ ref.current.instanceMatrix.needsUpdate=true;ref.current.instanceColor.needsUpdate=true
+ },[boxes])
+ return <instancedMesh ref={ref} args={[undefined,undefined,boxes.length]}><boxGeometry/><meshStandardMaterial roughness={.7}/></instancedMesh>
+}
+function Wind({x,z,paused}){
+ const blades=useRef()
+ useFrame((_,dt)=>{if(!paused)blades.current.rotation.z+=Math.min(dt,.05)*.82})
+ return <group position={[x,0,z]} rotation={[0,.55,0]}><mesh position={[0,1.28,0]}><cylinderGeometry args={[.038,.095,2.6,10]}/><meshStandardMaterial color="#c1d9ff"/></mesh>
+ <group ref={blades} position={[0,2.58,.12]}>{[0,1,2].map(k=><group rotation-z={k*2*Math.PI/3} key={k}><mesh position={[0,.57,0]}><coneGeometry args={[.105,1.08,5]}/><meshStandardMaterial color="#c6ffff"/></mesh></group>)}
+ <mesh><sphereGeometry args={[.12,10,10]}/><meshBasicMaterial color="#63f8d4"/></mesh></group></group>
+}
+function Flow({from,to,color,paused}){
+ const curve=useMemo(()=>new CatmullRomCurve3([new Vector3(...from),new Vector3((from[0]+to[0])/2,2.7,(from[2]+to[2])/2),new Vector3(...to)]),[from,to])
+ const dots=useRef()
+ useFrame(({clock})=>{if(!paused)dots.current.children.forEach((m,i)=>curve.getPoint((clock.elapsedTime*.22+i/5)%1,m.position))})
+ return <><Line points={curve.getPoints(32)} color={color} transparent opacity={.68} lineWidth={1.4}/><group ref={dots}>{[0,1,2,3,4].map(i=><mesh key={i} position={curve.getPoint(i/5)}><sphereGeometry args={[.065,8,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></>
+}
+function World({stations,selected,pick,paused}){
+ return <><ambientLight intensity={1.4}/><directionalLight position={[4,9,4]} intensity={2} color="#a6caff"/>
+ <Stars radius={42} depth={15} count={900} factor={2} speed={0}/>
+ <City/>
+ {[-2.9,-.3,2.4].map(z=><Wind key={z} x={-4.8} z={z} paused={paused}/>)}
+ <Flow from={[-4.8,1,-.3]} to={[0,1.7,0]} color="#40f3c3" paused={paused}/>
+ <Flow from={[4.8,.4,1.7]} to={[1,1,0]} color="#6dcdff" paused={paused}/>
+ {stations.map((r,i)=>{
+ const x=-2+i*3.4,z=4
+ return <group key={r.station_id}><group position={[x,.45,z]} onClick={e=>{e.stopPropagation();pick(r.station_id)}}>
+ <mesh><boxGeometry args={[1.65,.85,1]}/><meshStandardMaterial color={selected===r.station_id?'#2386db':'#285681'}/></mesh>
+ {[-.5,0,.5].map(k=><mesh key={k} position={[k,.6,0]}><cylinderGeometry args={[.12,.2,.6,12]}/><meshStandardMaterial color="#8397b8"/></mesh>)}
+ <Html center position={[0,1.36,0]}><button className="pin" title={fmt(r[gen])+' MWh generated · '+fmt(r.reliability,3)+' reliability'} onClick={()=>pick(r.station_id)}>{r.station_id}</button></Html></group>
+ <Flow from={[x,1.1,z]} to={[i*2-1,1.5,-1]} color="#61ddff" paused={paused}/></group>})}
+ <OrbitControls enablePan={false} minDistance={7} maxDistance={27} minPolarAngle={.4} maxPolarAngle={1.45} target={[0,.85,0]} enableDamping={!paused}/></>
+}
+function available(){
+ try{return !!document.createElement('canvas').getContext('webgl2')}catch{return false}
+}
+export default function Twin({data,meta}){
+ const [city,choose]=useState(data.cities[0].city),[selected,pick]=useState(''),[three,mode]=useState(available),[full,expand]=useState(false),[reset,home]=useState(0)
+ const reduced=useReducedMotion()
+ const stations=data.stations.filter(r=>meta.stations.some(s=>s.city===city&&s.station_id===r.station_id))
+ const current=stations.find(x=>x.station_id===selected)||data.cities.find(c=>c.city===city)
+ const flat=<div className="flat">{stations.map((r,i)=><button key={r.station_id} onClick={()=>pick(r.station_id)} title={'Mean reliability '+fmt(r.reliability,3)}>{r.station_id} · {fmt(r[gen])} MWh</button>)}<div>↓</div><b>{city} · {fmt(data.cities.find(r=>r.city===city)[use])} MWh used</b></div>
+ return <section className={'panel twin '+(full?'expanded':'')}><div className="row"><h2>Smart city twin</h2><div className="row"><select aria-label="Twin city" value={city} onChange={e=>{choose(e.target.value);pick('')}}>{data.cities.map(c=><option key={c.city}>{c.city}</option>)}</select>
+ <button title="Switch dimensions" onClick={()=>mode(!three)}>{three?'2D':'3D'}</button>
+ <button title="Reset camera" onClick={()=>{home(reset+1);pick('')}}><RotateCcw/></button><button aria-label={full?'Minimize twin':'Expand twin'} onClick={()=>expand(!full)}>{full?<Minimize2/>:<Maximize2/>}</button></div></div>
+ <div className="scene">{three?<Boundary fallback={flat}><Canvas key={reset} fallback={flat} frameloop={reduced?'demand':'always'} dpr={[1,1.5]} camera={{position:[9,9,15],fov:36}} gl={{antialias:true}}><World stations={stations} selected={selected} pick={pick} paused={reduced}/></Canvas></Boundary>:flat}</div>
+ <div className="row"><b>{selected||city}</b><span>{fmt(current[gen])} generated · {fmt(current[use])} used (MWh)</span></div>
+ <p>Illustrative layout and flows · Select a station to inspect readings</p></section>
+}
