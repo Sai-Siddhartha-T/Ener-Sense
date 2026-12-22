@@ -43,7 +43,7 @@ Open [EnerSense](http://127.0.0.1:3000). For a local production preview use `npm
 | Maintenance Engineer | Grid views and work-order editing |
 | Consumer | Assigned household and household assistant only |
 
-Provision named accounts locally with `python -m app.auth staff1 "Station Operator"` or `python -m app.auth home1 Consumer --household U0001`. Sessions expire after eight hours. Passwords use Argon2 and the server stores only digests of random session tokens. Local browser tests require an administrator on an isolated dataset. They temporarily acknowledge an alert and create, edit and delete an inspection.
+Google OAuth login and sign-up use a Google Identity Services ID token verified by the backend against GOOGLE_CLIENT_ID. Create a Google Cloud OAuth client of type Web application, add the exact local origins to its authorized JavaScript origins, put its client ID in backend/.env as GOOGLE_CLIENT_ID and frontend/.env.local as VITE_GOOGLE_CLIENT_ID, then restart both servers. Do not put the client secret in the browser. Local HTTP sets a non-secure cookie automatically; HTTPS sets Secure. New Google accounts default to Consumer. Provision staff roles with `python -m app.auth staff1 "Station Operator"` or `python -m app.auth analyst1 "Energy Analyst"` before those people first sign in using the matching Google email. Create a consumer profile link with `python -m app.auth home1 Consumer --household U0001`. Sessions expire after eight hours.
 
 ## Data and calculations
 

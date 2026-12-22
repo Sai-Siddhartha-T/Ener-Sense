@@ -1,3 +1,4 @@
+import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
 import { useEffect, useState, lazy, Suspense } from "react";
 import {
   BrowserRouter,
@@ -43,22 +44,17 @@ const names = {
 };
 
 function Login({ setUser }) {
-  const [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  async function login(e) {
-    e.preventDefault();
-    setBusy(true);
+  const [error, setError] = useState("");
+  const clientId =
+    import.meta.env.VITE_GOOGLE_CLIENT_ID || window.__GOOGLE_CLIENT_ID__;
+  async function login(credential) {
+    setError("");
     try {
       setUser(
-        await api("/login", {
-          method: "POST",
-          body: Object.fromEntries(new FormData(e.currentTarget)),
-        }),
+        await api("/auth/google", { method: "POST", body: { credential } }),
       );
     } catch (e) {
       setError(e.message);
-    } finally {
-      setBusy(false);
     }
   }
   return (
@@ -83,29 +79,34 @@ function Login({ setUser }) {
           ))}
         </svg>
       </div>
-      <form onSubmit={login} className="panel stack">
+      <section className="panel stack">
         <small>Workspace access</small>
-        <h2>Sign in to EnerSense</h2>
-        <label>
-          Username
-          <input name="name" autoComplete="username" required />
-        </label>
-        <label>
-          Password
-          <input
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            required
-          />
-        </label>
+        <h2>Continue with Google</h2>
+        <p>
+          Sign in or create your EnerSense account with your Google account.
+        </p>
+        {clientId ? (
+          <GoogleOAuthProvider clientId={clientId}>
+            <GoogleLogin
+              onSuccess={(result) =>
+                result.credential
+                  ? login(result.credential)
+                  : setError("Google did not return a sign-in credential.")
+              }
+              onError={() =>
+                setError("Google sign-in could not start. Please try again.")
+              }
+            />
+          </GoogleOAuthProvider>
+        ) : (
+          <p className="error" role="alert">
+            Google sign-in needs a Google OAuth client ID. Set
+            VITE_GOOGLE_CLIENT_ID in frontend/.env.local and GOOGLE_CLIENT_ID in
+            backend/.env, then restart both servers.
+          </p>
+        )}
         <State error={error} />
-        <button className="primary" disabled={busy}>
-          {busy ? "Signing in…" : "Sign in"}
-          <ArrowRight />
-        </button>
-        <p>Use your provisioned workspace account.</p>
-      </form>
+      </section>
     </div>
   );
 }

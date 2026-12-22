@@ -11,7 +11,7 @@ os.environ.update(
     SECURE_COOKIE="0",
     MODEL_DIR=str(Path(tmp.name) / "models"),
 )
-from app.auth import Credentials, attempts, create
+from app.auth import attempts, create
 from app.db import Session, engine, ingest, m
 from app.main import app
 
@@ -26,12 +26,8 @@ def seeded():
             ("home", "Consumer"),
             ("analyst", "Energy Analyst"),
         ]:
-            create(
-                db,
-                Credentials(name=name, password="test-only-pass"),
-                role,
-                "U0001" if name == "home" else None,
-            )
+            db.add(m.User(name=name, role=role, household="U0001" if name=="home" else None, password=None, google_sub="test-"+name))
+        db.commit()
     yield
     engine.dispose()
 
@@ -40,7 +36,7 @@ def seeded():
 def client():
     attempts.clear()
     with TestClient(app) as c:
-        assert c.post(
-            "/api/login", json={"name": "admin", "password": "test-only-pass"}
-        ).is_success
+        import app.auth as auth
+        auth.google_profile=lambda token: ("test-admin", "admin")
+        assert c.post("/api/auth/google", json={"credential":"x"*40}).is_success
         yield c

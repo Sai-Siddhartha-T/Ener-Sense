@@ -5,7 +5,9 @@ def test_home(client):
     home = client.get("/api/households?uid=U0001").json()
     assert home["appliances"] and home["next_kwh"] > 0
     assert len(home["ids"]) == 93
-    client.post("/api/login", json=dict(name="home", password="test-only-pass"))
+    from app import auth
+    auth.google_profile=lambda token: ("test-home", "home")
+    client.post("/api/auth/google", json={"credential":"x"*40})
     assert client.get("/api/households").json()["ids"] == ["U0001"]
     assert client.get("/api/households?uid=U0002").status_code == 403
     assert client.get("/api/reports/cities.csv").status_code == 403
@@ -44,3 +46,14 @@ def test_ai(client, monkeypatch):
 
     monkeypatch.setattr(ai_summary.httpx, "post", lambda *a, **kw: Response())
     assert "Renewable share" in ask("Compare renewables")["insights"]
+
+
+def test_google_oauth_setup_and_verified_link(client, monkeypatch):
+    from app import auth
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client")
+    monkeypatch.setattr(auth, "google_profile", lambda token: ("test-admin", "admin"))
+    response=client.post("/api/auth/google", json={"credential":"x"*40})
+    assert response.status_code == 200
+    assert response.json()["role"] == "Administrator"
+    assert client.get("/api/me").status_code == 200
+

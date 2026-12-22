@@ -1,6 +1,7 @@
 import pytest
 from app.db import Session, m
-from app.auth import create, Credentials
+from app.auth import create
+from app.models import User
 
 
 @pytest.mark.parametrize(
@@ -14,8 +15,11 @@ from app.auth import create, Credentials
 def test_permissions(client, name, role, can_edit):
     body = dict(name=name, password="local-account-test")
     with Session() as db:
-        create(db, Credentials(**body), role)
-    assert client.post("/api/login", json=body).status_code == 200
+        db.add(User(name=name,role=role,password=None,household=None,google_sub="test-"+name))
+        db.commit()
+    import app.auth as auth
+    auth.google_profile=lambda token: ("test-"+name, name+"@example.com")
+    assert client.post("/api/auth/google", json={"credential":"x"*40}).status_code == 200
     assert client.get("/api/households").status_code == 403
     assert client.get("/api/maintenance").is_success
     response = client.post(

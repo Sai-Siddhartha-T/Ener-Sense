@@ -20,15 +20,9 @@ def test_auth(client):
     assert client.get("/api/me").json()["role"] == "Administrator"
     client.post("/api/logout")
     assert client.get("/api/analytics").status_code == 401
-    assert (
-        client.post(
-            "/api/login", json={"name": "home", "password": "wrong-password"}
-        ).status_code
-        == 401
-    )
-    assert client.post(
-        "/api/login", json={"name": "home", "password": "test-only-pass"}
-    ).is_success
+    import app.auth as auth
+    auth.google_profile=lambda token: ("test-home", "home@gmail.com")
+    assert client.post("/api/auth/google", json={"credential":"x"*40}).is_success
     assert client.get("/api/analytics").status_code == 403
     assert (
         client.post(

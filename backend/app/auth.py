@@ -121,7 +121,7 @@ def google_login(body: GoogleCredential, response: Response, request: Request, d
     db.add(Login(token=digest(token), user=user.name, expires=now + 28800))
     db.commit()
     response.set_cookie(cookie, token, max_age=28800, httponly=True, samesite="lax",
-        secure=os.getenv("SECURE_COOKIE", "1") == "1")
+        secure=os.getenv("SECURE_COOKIE", "0" if request.url.scheme == "http" else "1") == "1")
     return profile(user)
 
 
@@ -151,6 +151,10 @@ if __name__ == "__main__":
     with Session() as db:
         password = secrets.token_urlsafe(32)
         user = User(name=args.name, role=args.role, household=args.household, password=None)
+        if args.role == "Consumer" and not args.household:
+            parser.error("Consumer accounts require --household ID")
+        if args.household and not db.get(Household, args.household):
+            parser.error("Unknown household ID")
         db.add(user)
         db.commit()
-        print(f"Provisioned Google account {user.name}. Link it when signing in with its verified Google email.")
+        print(f"Provisioned {user.role} account {user.name}. Link it by signing in with its verified Google email.")
