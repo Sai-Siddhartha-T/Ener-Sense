@@ -3,7 +3,7 @@ from fastapi import FastAPI,Depends,Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from app import auth,reports
-from app.api import routes,maintenance
+from app.api import routes,maintenance,ai_summary
 from app.routes import analytics,forecast,anomaly
 
 logging.basicConfig(level=logging.INFO)
@@ -35,3 +35,7 @@ for module in (routes,maintenance,analytics,forecast,anomaly,reports):
     app.include_router(module.router,prefix='/api',dependencies=[Depends(auth.staff)])
 
 
+
+app.include_router(ai_summary.router,prefix="/api")
+from app.api import household
+app.include_router(household.router,prefix="/api")
