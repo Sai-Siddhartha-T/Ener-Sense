@@ -196,6 +196,7 @@ function Workspace({ user, setUser }) {
           >
             <Menu />
           </button>
+          <div className="compact-logo"><Brand/></div>
           <button className="search" onClick={() => pop("Search")}>
             <Search />
             <span>Search workspace</span>

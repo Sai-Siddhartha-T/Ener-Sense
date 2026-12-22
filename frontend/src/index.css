@@ -646,3 +646,14 @@ article strong {
   transition: none;
   z-index: 2;
 }
+
+.compact-logo{display:none}
+@media(max-width:950px){.compact-logo{display:block}.compact-logo .brand{font-size:17px;gap:5px}.compact-logo img{width:25px}}
+@media(max-width:740px){header .search{width:auto}header .search span,header kbd{display:none}}
+@media(max-width:365px){.compact-logo span{display:none}}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.calendar button{font-size:12px;padding:8px 0;flex-wrap:wrap;gap:3px}
+.calendar button:disabled{opacity:.62;cursor:default}
+.calendar button:not(:disabled){background:#184688;color:white}
+.calendar button[aria-pressed=true]{outline:2px solid var(--cyan)}
+.calendar span{font-size:11px;color:var(--cyan)}
