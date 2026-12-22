@@ -4,7 +4,7 @@
 2. Verified via TestClient — consolidate routes, remove the dormant synthetic general endpoints, restore maintenance contract, isolate AI, centralize filtering. Two forecast routes compete. Maintenance uses a different handler than its client expects. The report button has no handler.
 3. Implemented — validate sources, unify aggregation, backtest all models and persist artifacts. Old code compares different dates, includes the target in rolling features and has an unreachable Prophet branch. No model scores will be carried forward.
 4. Implemented — PostgreSQL, migrations, session auth, RBAC.
-5. Pending — events, operations, sustainability and report services.
+5. Implemented — events, operations, sustainability and report services.
 6. Pending — accessible React shell, route splitting, filters and design system.
 7. Pending — connect dashboards, reports and map.
 8. Pending — interactive illustrative smart city and fallback.
@@ -24,3 +24,5 @@ One registered forecast GET. Maintenance returns two distinct Delhi stations. No
 python -m app.forecasts retrains both daily fleet targets. Three expanding origins with disjoint three-day validation blocks on May 22–30. Demand MAE in MWh was 14.86 last, 10.38 mean, 10.18 ARIMA, 11.28 Prophet, 7.92 XGBoost, 10.47 LSTM. Generation MAE was 25.20, 23.87, 25.46, 31.44, 29.61, 23.88 respectively. The requested future horizon is independent from those short tests. LSTM is exploratory at this sample size. No weekly or monthly score from this dataset. Pipelines require 12 complete periods and 24 for LSTM. Predictions beyond the data are estimates.
 
 PostgreSQL 17 private cluster migrated and ingested, 600 readings confirmed. Alembic check clean. Seven tests passed with isolated SQLite including RBAC and session logout. Pending integration of new modules and browser verification.
+
+Phase 5 checks: 16 pytest cases passed including CRUD, matched alert keys, six report types in three formats and configurable displacement. No source cost or failure labels. Health uses mean reliability below 0.8 as a review threshold. Detectors use station history, not fleet averages. Isolation Forest uses a 5% screening rate.
