@@ -26,3 +26,4 @@ python -m app.forecasts retrains both daily fleet targets. Three expanding origi
 PostgreSQL 17 private cluster migrated and ingested, 600 readings confirmed. Alembic check clean. Seven tests passed with isolated SQLite including RBAC and session logout. Pending integration of new modules and browser verification.
 
 Phase 5 checks: 16 pytest cases passed including CRUD, matched alert keys, six report types in three formats and configurable displacement. No source cost or failure labels. Health uses mean reliability below 0.8 as a review threshold. Detectors use station history, not fleet averages. Isolation Forest uses a 5% screening rate.
+Phase 6 shell and filters implemented. Two Vitest checks passed. Vite replaces CRA due to router resolution failures and the need for native Vitest and lazy module imports.

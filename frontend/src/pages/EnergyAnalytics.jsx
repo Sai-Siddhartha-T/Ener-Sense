@@ -1,67 +1,25 @@
-// frontend/src/pages/EnergyAnalytics.js
-import React, { useEffect, useState } from "react";
-import { getAnalyticsData } from "../services/api";
-import Plot from "react-plotly.js";
-
-export default function EnergyAnalytics(){
-  const [data, setData] = useState(null);
-  const [city, setCity] = useState("");
-
-  useEffect(()=>{ fetchData(); }, [city]);
-
-  async function fetchData(){
-    const res = await getAnalyticsData(city || "");
-    setData(res);
-  }
-
-  if(!data) return <div className="p-6">Loading...</div>;
-
-  const topCities = [...data.cities].sort((a,b)=> b.energy_generated_mwh - a.energy_generated_mwh);
-
-  return (
-    <div className="p-6 bg-white rounded shadow">
-      <h2 className="text-2xl font-semibold mb-4">Energy Analytics</h2>
-      <div className="mb-4 flex items-center gap-3">
-        <label className="font-medium">Filter City:</label>
-        <select value={city} onChange={e=>setCity(e.target.value)} className="border p-2 rounded">
-          <option value="">All</option>
-          {data.cities.map(c => <option key={c.city_name} value={c.city_name}>{c.city_name}</option>)}
-        </select>
-      </div>
-
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div className="p-4 border rounded text-center">
-          <div className="text-sm text-gray-500">Total Cities</div>
-          <div className="text-xl font-bold">{data.cities.length}</div>
-        </div>
-        <div className="p-4 border rounded text-center">
-          <div className="text-sm text-gray-500">Avg Renewable Share</div>
-          <div className="text-xl font-bold">{data.renewable_share}%</div>
-        </div>
-        <div className="p-4 border rounded text-center">
-          <div className="text-sm text-gray-500">Top Generator</div>
-          <div className="text-xl font-bold">{topCities[0]?.city_name || "-"}</div>
-        </div>
-      </div>
-
-      <div className="mb-6">
-        <Plot
-          data={[
-            { x: data.trend.dates, y: data.trend.generated, type:'scatter', name:'Generated' },
-            { x: data.trend.dates, y: data.trend.consumed, type:'scatter', name:'Consumed' }
-          ]}
-          layout={{ title:'Generation vs Consumption', height:420 }}
-          style={{width:'100%'}}
-        />
-      </div>
-
-      <div>
-        <h4 className="font-semibold mb-2">Top Cities (by generation)</h4>
-        <Plot
-          data={[{ x: topCities.map(c=>c.city_name), y: topCities.map(c=>c.energy_generated_mwh), type:'bar' }]}
-          layout={{height:350, yaxis:{title:'MWh'}}}
-        />
-      </div>
-    </div>
-  );
+import {useState,useEffect,useRef} from 'react'
+import {State,Panel,Table,Select,gen,use,ren,share} from '../components/Common'
+import {query,useData} from '../services/api'
+import Trend from '../components/Charts/Trend'
+function Plot({rows}){
+ const ref=useRef(),[error,set]=useState('')
+ useEffect(()=>{const node=ref.current;let stale=false,plot
+ import('plotly.js-basic-dist').then(({default:P})=>{
+ if(stale)return
+ plot=P
+ return P.newPlot(node,[[gen,'Generation','#4b94ff'],[use,'Demand','#2cd8ec'],[ren,'Renewable (partial)','#32d69a']].map(([key,name,color])=>({type:'bar',name,x:rows.map(r=>r.city),y:rows.map(r=>r[key]),marker:{color}})),{paper_bgcolor:'transparent',plot_bgcolor:'transparent',font:{color:'#a5b7ce'},margin:{l:50,t:30,b:65,r:10},legend:{orientation:'h',y:1.25},yaxis:{gridcolor:'#293753'},height:360},{responsive:true,displaylogo:false})
+ }).catch(e=>set(e.message))
+ return ()=>{stale=true;plot?.purge(node)}},[rows])
+ return <><State error={error}/><div ref={ref}/></>
+}
+export default function EnergyAnalytics({filters}){
+ const [frequency,set]=useState('Daily')
+ const res=useData('/analytics'+query({...filters,frequency}))
+ if(!res.data)return <State {...res}/>
+ const {cities,stations,timeline}=res.data
+ const cols=[['Generated MWh',gen],['Demand MWh',use],['Renewable %',share],['Loss %','loss_percent'],['Peak MW','peak_load_mw'],['Load factor','load_factor'],['Used / generated %','consumed_percent'],['Valid renewable','renewable_rows'],['Rows','rows']]
+ return <><Panel title="Energy trends · MWh" action={<Select label="Resolution" items={['Daily','Weekly','Monthly']} value={frequency} onChange={set}/>}><Trend rows={timeline}/><p>Calendar period ends. Boundary periods may be partial.</p></Panel>
+ <Panel title="City comparison · MWh"><Plot rows={cities}/><Table rows={cities} columns={[[ 'City','city'],...cols]}/></Panel>
+ <Panel title="Power stations"><Table rows={stations} columns={[[ 'Station','station_id'],...cols]}/></Panel></>
 }
