@@ -4,9 +4,10 @@ const creds=process.env.TEST_USER?{name:process.env.TEST_USER,password:process.e
 const paths={'':'Generation & demand',analytics:'Power stations',forecasting:'Forecast workspace',anomalies:'Z-score',maintenance:'Station directory',household:'Monthly consumption',sustainability:'Environmental indicators',simulator:'What-if model',reports:'Forecast comparison',map:'Consumption across India',quality:'indian_city_energy_may.csv',assistant:'Ask about your records'}
 for(const [width,height] of [[1440,1020],[768,1024],[390,844]]){
  test('workspace '+width,async({page},testInfo)=>{
+ page.setDefaultTimeout(12000)
  const errors=[]
  page.on('console',m=>{if(m.type()==='error') console.log(m.text().slice(0,320))})
- page.on('pageerror',e=>errors.push(e.message))
+ page.on('pageerror',e=>{console.log(page.url(),e.stack?.slice(0,500));errors.push(e.message)})
  await page.setViewportSize({width,height})
  await page.goto('/')
  await page.getByLabel('Username').fill(creds.name)
@@ -20,7 +21,7 @@ for(const [width,height] of [[1440,1020],[768,1024],[390,844]]){
  await page.getByLabel('Twin city').selectOption('Delhi')
  await page.getByRole('button',{name:'DE_S1'}).click()
  await expect(page.locator('.twin canvas')).toBeVisible()
- await expect(page.locator('.twin b')).toHaveText('DE_S1')
+ await expect(page.locator('.twin > .row b')).toHaveText('DE_S1')
  await page.getByTitle('Switch dimensions').click()
  await expect(page.locator('.flat')).toBeVisible()
  await page.locator('.heading select').first().selectOption('Delhi')
@@ -45,7 +46,7 @@ for(const [width,height] of [[1440,1020],[768,1024],[390,844]]){
  await expect(page.locator('.recharts-surface').first()).toBeVisible()
  }
  if(id==='anomalies'){
- const dropdown=page.getByLabel('Investigation',{exact:true}).first()
+ const dropdown=page.getByRole('combobox',{name:/Investigation/}).first()
  const original=await dropdown.inputValue()
  await dropdown.selectOption('Acknowledged')
  await expect(dropdown).toHaveValue('Acknowledged')

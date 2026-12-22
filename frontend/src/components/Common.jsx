@@ -19,7 +19,7 @@ function Count({value}){
  useEffect(()=>{if(typeof value!=='number'||reduce)return
  const control=animate(0,value,{duration:.45,onUpdate:set})
  return ()=>control.stop()},[value,reduce])
- return fmt(reduce||typeof value!=='number'?value:n)
+ return fmt(reduce||typeof value!=='number'?value:Number.isInteger(value)?Math.round(n):n)
 }
 export function Kpis({items}){return <div className="kpis">{items.map(([label,value,unit,Icon,color,info])=><article key={label} style={{'--tone':color||'var(--blue)'}}><div className="metric">{Icon&&<Icon/>}{label}</div><strong><Count value={value}/></strong> {value!=null&&<em>{unit}</em>}{info&&<p>{info}</p>}</article>)}</div>}
 export function Table({rows,columns}){

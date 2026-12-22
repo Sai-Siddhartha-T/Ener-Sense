@@ -1,6 +1,6 @@
 import {useMemo,useState,useRef,useLayoutEffect} from 'react'
 import {Canvas,useFrame} from '@react-three/fiber'
-import {OrbitControls,Html,Line,Stars} from '@react-three/drei'
+import {OrbitControls,Line,Stars} from '@react-three/drei'
 import {Color,Object3D,Vector3,CatmullRomCurve3,DoubleSide} from 'three'
 import {useReducedMotion} from 'framer-motion'
 import {Maximize2,Minimize2,RotateCcw} from 'lucide-react'
@@ -68,7 +68,16 @@ function Flow({from,to,color,paused}){
  useFrame(({clock})=>{if(!paused)dots.current.children.forEach((m,i)=>curve.getPoint((clock.elapsedTime*.22+i/5)%1,m.position))})
  return <><Line points={curve.getPoints(32)} color={color} transparent opacity={.68} lineWidth={1.4}/><group ref={dots}>{[0,1,2,3,4].map(i=><mesh key={i} position={curve.getPoint(i/5)}><sphereGeometry args={[.065,8,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></>
 }
-function World({stations,selected,pick,paused}){
+function World({stations,selected,pick,paused,labels}){
+ const point=useMemo(()=>new Vector3(),[])
+ useFrame(({camera,size})=>{
+ labels.current.forEach((el,i)=>{
+ if(!el)return
+ point.set(-2+i*3.4,1.81,4).project(camera)
+ el.style.transform='translate(-50%,-50%) translate('+((point.x+1)*size.width/2)+'px,'+((1-point.y)*size.height/2)+'px)'
+ })
+ })
+
  return <><ambientLight intensity={1.4}/><directionalLight position={[4,9,4]} intensity={2} color="#a6caff"/>
  <Stars radius={42} depth={15} count={900} factor={2} speed={0}/>
  <City/>
@@ -80,7 +89,7 @@ function World({stations,selected,pick,paused}){
  return <group key={r.station_id}><group position={[x,.45,z]} onClick={e=>{e.stopPropagation();pick(r.station_id)}}>
  <mesh><boxGeometry args={[1.65,.85,1]}/><meshStandardMaterial color={selected===r.station_id?'#2386db':'#285681'}/></mesh>
  {[-.5,0,.5].map(k=><mesh key={k} position={[k,.6,0]}><cylinderGeometry args={[.12,.2,.6,12]}/><meshStandardMaterial color="#8397b8"/></mesh>)}
- <Html center position={[0,1.36,0]}><button className="pin" title={fmt(r[gen])+' MWh generated · '+fmt(r.reliability,3)+' reliability'} onClick={()=>pick(r.station_id)}>{r.station_id}</button></Html></group>
+ </group>
  <Flow from={[x,1.1,z]} to={[i*2-1,1.5,-1]} color="#61ddff" paused={paused}/></group>})}
  <OrbitControls enablePan={false} minDistance={7} maxDistance={27} minPolarAngle={.4} maxPolarAngle={1.45} target={[0,.85,0]} enableDamping={!paused}/></>
 }
@@ -89,14 +98,14 @@ function available(){
 }
 export default function Twin({data,meta}){
  const [city,choose]=useState(data.cities[0].city),[selected,pick]=useState(''),[three,mode]=useState(available),[full,expand]=useState(false),[reset,home]=useState(0)
- const reduced=useReducedMotion()
+ const reduced=useReducedMotion(),labels=useRef([])
  const stations=data.stations.filter(r=>meta.stations.some(s=>s.city===city&&s.station_id===r.station_id))
  const current=stations.find(x=>x.station_id===selected)||data.cities.find(c=>c.city===city)
  const flat=<div className="flat">{stations.map((r,i)=><button key={r.station_id} onClick={()=>pick(r.station_id)} title={'Mean reliability '+fmt(r.reliability,3)}>{r.station_id} · {fmt(r[gen])} MWh</button>)}<div>↓</div><b>{city} · {fmt(data.cities.find(r=>r.city===city)[use])} MWh used</b></div>
  return <section className={'panel twin '+(full?'expanded':'')}><div className="row"><h2>Smart city twin</h2><div className="row"><select aria-label="Twin city" value={city} onChange={e=>{choose(e.target.value);pick('')}}>{data.cities.map(c=><option key={c.city}>{c.city}</option>)}</select>
  <button title="Switch dimensions" onClick={()=>mode(!three)}>{three?'2D':'3D'}</button>
  <button title="Reset camera" onClick={()=>{home(reset+1);pick('')}}><RotateCcw/></button><button aria-label={full?'Minimize twin':'Expand twin'} onClick={()=>expand(!full)}>{full?<Minimize2/>:<Maximize2/>}</button></div></div>
- <div className="scene">{three?<Boundary fallback={flat}><Canvas key={reset} fallback={flat} frameloop={reduced?'demand':'always'} dpr={[1,1.5]} camera={{position:[9,9,15],fov:36}} gl={{antialias:true}}><World stations={stations} selected={selected} pick={pick} paused={reduced}/></Canvas></Boundary>:flat}</div>
+ <div className="scene">{three?<Boundary fallback={flat}><Canvas key={reset} frameloop={reduced?'demand':'always'} dpr={[1,1.5]} camera={{position:[9,9,15],fov:36}} gl={{antialias:true}}><World labels={labels} stations={stations} selected={selected} pick={pick} paused={reduced}/></Canvas>{stations.map((r,i)=><button key={r.station_id} className="pin" ref={el=>labels.current[i]=el} title={fmt(r[gen])+' MWh generated · '+fmt(r.reliability,3)+' reliability'} onClick={()=>pick(r.station_id)}>{r.station_id}</button>)}</Boundary>:flat}</div>
  <div className="row"><b>{selected||city}</b><span>{fmt(current[gen])} generated · {fmt(current[use])} used (MWh)</span></div>
  <p>Illustrative layout and flows · Select a station to inspect readings</p></section>
 }
