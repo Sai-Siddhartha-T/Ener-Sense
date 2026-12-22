@@ -1,106 +1,71 @@
-from fastapi import APIRouter, Query
-from datetime import datetime
-import pandas as pd
-import os
+from datetime import date
+from fastapi import APIRouter,Depends,HTTPException
+from pydantic import BaseModel,Field
+from app.db import database
+from app.auth import operations
+from app.models import Maintenance,Station
+from app.routes.analytics import selection,aggregate
 
-router = APIRouter()
+router=APIRouter()
 
-# ✅ Use your dataset path
-DATA_PATH = r"C:\Ener-Sense\backend\datasets\indian_city_energy_may.csv"
+class WorkOrder(BaseModel):
+    station:str=Field(min_length=1,max_length=40)
+    due:date
+    completed:date|None=None
+    note:str=Field(min_length=1,max_length=300)
 
+def order(item):
+    return dict(id=item.id,station=item.station,due=item.due,completed=item.completed,note=item.note)
 
-def load_data():
-    """Load and preprocess dataset safely with auto-detected columns."""
-    if not os.path.exists(DATA_PATH):
-        raise FileNotFoundError(f"Dataset not found at {DATA_PATH}")
+def directory(db,df,status=''):
+    today=date.today()
+    items=db.query(Maintenance).filter(Maintenance.station.in_(df.station_id.unique().tolist())).order_by(Maintenance.due).all()
+    records=[]
+    for sid,group in df.groupby('station_id'):
+        last=group.iloc[-1]
+        if status and status.lower()!=last.status.lower(): continue
+        history=[order(item) for item in items if item.station==sid]
+        upcoming=min((x['due'] for x in history if not x['completed']),default=None)
+        previous=max((x['completed'] for x in history if x['completed']),default=None)
+        stats=aggregate(group)
+        days=(upcoming-today).days if upcoming else None
+        reliability=stats['reliability']
+        health='Unknown' if reliability is None else 'Review' if reliability<.8 else 'Stable'
+        records.append(dict(city=last.city,station=sid,status=last.status,operator=last.operator_name,
+            last=previous,next=upcoming,days=days,overdue=days is not None and days<0,history=history,
+            health=health,**stats))
+    return dict(records=records,summary=dict(total_records=len(records),overdue=sum(r['overdue'] for r in records),
+        due_soon=sum(r['days'] is not None and 0<=r['days']<=10 for r in records),
+        on_standby=sum(r['status']=='Standby' for r in records)))
 
-    df = pd.read_csv(DATA_PATH)
-    df.columns = [c.strip().lower() for c in df.columns]
+@router.get('/maintenance')
+def listing(status:str='',df=Depends(selection),db=Depends(database)):
+    return directory(db,df,status)
 
-    # Auto-detect key columns (case-insensitive search)
-    city_col = next((c for c in df.columns if "city" in c), None)
-    station_col = next((c for c in df.columns if "station" in c or "site" in c), None)
-    operator_col = next((c for c in df.columns if "operator" in c or "technician" in c), None)
-    status_col = next((c for c in df.columns if "status" in c), None)
-    last_col = next((c for c in df.columns if "last" in c and "maint" in c), None)
-    next_col = next((c for c in df.columns if "next" in c and "maint" in c), None)
-    age_col = next((c for c in df.columns if "age" in c), None)
+@router.post('/maintenance_ai')
+def insights(df=Depends(selection),db=Depends(database)):
+    ids=[r['station'] for r in directory(db,df)['records'] if r['overdue']]
+    return dict(provider='Rules',insights=f'{len(ids)} stations past their recorded dates. Verify work logs before rescheduling. '+', '.join(ids))
 
-    # Parse maintenance dates
-    if last_col:
-        df[last_col] = pd.to_datetime(df[last_col], errors="coerce", dayfirst=True)
-    if next_col:
-        df[next_col] = pd.to_datetime(df[next_col], errors="coerce", dayfirst=True)
+def find(db,identifier):
+    item=db.get(Maintenance,identifier)
+    if not item: raise HTTPException(404,'Order not found')
+    return item
 
-    # Compute remaining days
-    if next_col:
-        df["days_to_next"] = (df[next_col] - datetime.now()).dt.days.fillna(0).astype(int)
-    else:
-        df["days_to_next"] = 0
+@router.post('/maintenance',dependencies=[Depends(operations)])
+@router.put('/maintenance/{identifier}',dependencies=[Depends(operations)])
+def save(body:WorkOrder,identifier:int|None=None,db=Depends(database)):
+    if not db.get(Station,body.station): raise HTTPException(422,'Unknown station')
+    if body.completed and body.completed>date.today(): raise HTTPException(422,'Completion is in the future')
+    item=find(db,identifier) if identifier is not None else Maintenance()
+    for k,v in body.model_dump().items(): setattr(item,k,v)
+    db.add(item)
+    db.commit()
+    return order(item)
 
-    cols = {
-        "city": city_col,
-        "station": station_col,
-        "operator": operator_col,
-        "status": status_col,
-        "last": last_col,
-        "next": next_col,
-        "age": age_col,
-        "days_to_next": "days_to_next",
-    }
+@router.delete('/maintenance/{identifier}',dependencies=[Depends(operations)])
+def remove(identifier:int,db=Depends(database)):
+    db.delete(find(db,identifier))
+    db.commit()
+    return dict(deleted=identifier)
 
-    return df, cols
-
-
-@router.get("/maintenance")
-def get_maintenance(city: str = Query(None), status: str = Query(None)):
-    """Fetch filtered maintenance data."""
-    df, cols = load_data()
-
-    city_col = cols["city"]
-    status_col = cols["status"]
-
-    # Filter safely
-    if city and city_col in df.columns:
-        df = df[df[city_col].str.lower() == city.lower()]
-    if status and status_col in df.columns:
-        df = df[df[status_col].str.lower() == status.lower()]
-
-    # Summary calculations
-    summary = {
-        "total_records": int(len(df)),
-        "due_soon": int(len(df[df["days_to_next"] <= 10])),
-        "overdue": int(len(df[df["days_to_next"] < 0])),
-        "on_standby": int(len(df[df[status_col].str.lower() == "standby"])) if status_col else 0,
-    }
-
-    # Build final dataframe for frontend
-    keep_cols = [col for col in cols.values() if col and col in df.columns]
-    df_display = df[keep_cols].sort_values(by="days_to_next", ascending=True)
-
-    # Rename columns for frontend readability
-    rename_map = {
-        cols["city"]: "City",
-        cols["station"]: "Station",
-        cols["operator"]: "Operator",
-        cols["last"]: "Last",
-        cols["next"]: "Next",
-        cols["status"]: "Status",
-        cols["age"]: "Age",
-        "days_to_next": "Days_To_Next",
-    }
-    rename_map = {k: v for k, v in rename_map.items() if k in df_display.columns}
-    df_display = df_display.rename(columns=rename_map)
-
-    return {"summary": summary, "records": df_display.to_dict(orient="records")}
-
-
-@router.post("/maintenance_ai")
-def maintenance_ai():
-    """Fallback AI maintenance insights."""
-    insights = [
-        "🧠 Prioritize stations with <10 days remaining for maintenance.",
-        "⚙️ Deploy additional maintenance crews in high-load cities like Delhi or Pune.",
-        "📊 Optimize schedules using predictive analytics to minimize downtime.",
-    ]
-    return {"insights": insights}

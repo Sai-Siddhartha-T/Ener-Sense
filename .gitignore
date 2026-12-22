@@ -1,4 +1,3 @@
-@'
 # Python
 .venv/
 venv/
@@ -26,4 +25,8 @@ dist/
 # OS
 .DS_Store
 Thumbs.db
-'@ | Set-Content .gitignore
+.runtime/
+*.sqlite3
+.ruff_cache/
+test-results/
+playwright-report/

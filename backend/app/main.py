@@ -1,89 +1,37 @@
-# backend/app/main.py
-from fastapi import FastAPI
+import logging,os,time
+from fastapi import FastAPI,Depends,Request
 from fastapi.middleware.cors import CORSMiddleware
-from dotenv import load_dotenv
-from app.api import maintenance
-import os
+from fastapi.responses import JSONResponse
+from app import auth,reports
+from app.api import routes,maintenance
+from app.routes import analytics,forecast,anomaly
 
-# === Load environment variables ===
-load_dotenv()
+logging.basicConfig(level=logging.INFO)
+log=logging.getLogger('enersense')
+app=FastAPI(title='EnerSense API',version='3.0')
+origins=os.getenv('ALLOWED_ORIGINS','http://localhost:3000,http://127.0.0.1:3000').split(',')
+app.add_middleware(CORSMiddleware,allow_origins=origins,allow_credentials=True,
+                   allow_methods=['GET','POST','PATCH','DELETE','PUT'],allow_headers=['Content-Type'])
 
-# === Gemini Configuration ===
-try:
-    import google.generativeai as genai
-    GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+@app.middleware('http')
+async def monitor(request:Request,call_next):
+    start=time.perf_counter()
+    if request.method not in ('GET','HEAD','OPTIONS') and request.headers.get('origin') and request.headers['origin'] not in origins:
+        return JSONResponse({'detail':'Origin not allowed'},403)
+    try: response=await call_next(request)
+    except Exception:
+        log.exception('Unhandled request error at %s',request.url.path)
+        return JSONResponse({'detail':'Service error. Check server logs.'},500)
+    response.headers['Cache-Control']='no-store'
+    response.headers['X-Content-Type-Options']='nosniff'
+    log.info('%s %s %s %.0fms',request.method,request.url.path,response.status_code,1000*(time.perf_counter()-start))
+    return response
 
-    if GEMINI_API_KEY:
-        try:
-            genai.configure(api_key=GEMINI_API_KEY)
-            print("\n🔍 Checking Gemini Configuration...")
-            print("✅ Gemini SDK Version:", genai.__version__)
+@app.get('/')
+def root(): return {'service':'EnerSense'}
 
-            # Safely list Gemini models
-            models = [m.name for m in genai.list_models()]
-            core_models = [m for m in models if "gemini" in m.lower()]
-            print("🔹 Available Gemini Models (filtered):")
-            for name in core_models[:10]:  # Limit to avoid flooding logs
-                print(f"   - {name}")
-
-            print("✅ Gemini connection verified successfully.\n")
-
-        except Exception as e:
-            print(f"❌ Gemini initialization failed: {e}\n")
-    else:
-        print("⚠️ GEMINI_API_KEY not found in environment. AI Summary will use fallback mode.\n")
-
-except ImportError:
-    print("⚠️ google-generativeai library not installed. Gemini features disabled.\n")
+app.include_router(auth.router,prefix='/api')
+for module in (routes,maintenance,analytics,forecast,anomaly,reports):
+    app.include_router(module.router,prefix='/api',dependencies=[Depends(auth.staff)])
 
 
-# === Routers ===
-from app.api import ai_summary
-from app.api.routes import router as api_router
-
-# Optional modular routes (if you’ve implemented them)
-from app.routes.analytics import router as analytics_router
-from app.routes.forecast import router as forecast_router
-
-
-# === FastAPI App ===
-app = FastAPI(title="EnerSense API", version="2.0.0")
-
-
-# === CORS Middleware ===
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000"
-    ],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-
-# === Route Registration ===
-app.include_router(api_router, prefix="/api")
-app.include_router(ai_summary.router, prefix="/api", tags=["AI Summary"])
-
-# Include analytics and forecasting modules if present
-app.include_router(analytics_router, prefix="/api", tags=["Analytics"])
-app.include_router(forecast_router, prefix="/api", tags=["Forecasting"])
-
-
-# === Root Endpoint ===
-@app.get("/")
-def root():
-    """Backend status + key environment diagnostics"""
-    return {
-        "message": "✅ EnerSense Backend Running Successfully",
-        "gemini_key_loaded": bool(os.getenv("GEMINI_API_KEY")),
-        "data_path": os.getenv("DATA_MAIN", "datasets/indian_city_energy_may.csv"),
-    }
-
-
-# === Local Run Support ===
-if __name__ == "__main__":
-    import uvicorn
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)

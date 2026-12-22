@@ -1,33 +1,30 @@
-from fastapi import APIRouter, Query, HTTPException
-from app.data_loader import load_main_df
-from app.forecasts import forecast_with_model
+import joblib
+from app.db import database,m
+from typing import Literal
+from fastapi import APIRouter,Depends,HTTPException,Query
+from app.forecasts import periods,compare,MODELS
+from app.routes.analytics import Frequency,selection
 
-router = APIRouter()
+router=APIRouter()
 
-@router.get("/forecast")
-def get_forecast(
-    model: str = Query("ARIMA", description="Model name (ARIMA, LSTM, Prophet, XGBoost)"),
-    horizon: int = Query(30, description="Number of days to forecast"),
-    city: str = Query(None, description="Optional city name")
-):
-    """
-    Generate energy forecast using AI/ML models for a given horizon.
-    """
+@router.get('/forecast')
+def get_forecast(model:Literal['Compare','ARIMA','LSTM','Prophet','XGBoost','Naive','Mean']='ARIMA',
+                 horizon:int=Query(7,ge=1,le=31),frequency:Frequency='Daily',
+                 target:Literal['energy_generated_mwh','energy_consumed_mwh','renewable_share_percent','carbon_emissions_kgco2']='energy_consumed_mwh',
+                 db=Depends(database),df=Depends(selection)):
     try:
-        df = load_main_df(city)
-        future_dates, actual, predicted, metrics = forecast_with_model(df, model, horizon)
+        ts=periods(df,target,frequency)
+    except ValueError as e: raise HTTPException(422,str(e)) from e
+    data=compare(ts,horizon,MODELS if model=='Compare' else [model])
 
-        if not predicted or len(predicted) == 0:
-            raise HTTPException(status_code=400, detail="Forecast generation failed.")
 
-        response = {
-            "dates": future_dates,
-            "actual": actual if actual else [],
-            "predicted": predicted,
-            "metrics": metrics if metrics else {"RMSE": "-", "MAE": "-"},
-        }
-
-        return response
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    request=dict(stations=sorted(df.station_id.unique()),target=target,frequency=frequency,horizon=horizon)
+    key=joblib.hash((request,data))
+    if not db.get(m.Forecast,key):
+        db.add(m.Forecast(id=key,request=request,output=data))
+        db.flush()
+        for result in data['results']:
+            if 'metrics' in result:
+                db.add(m.Evaluation(forecast=key,model=result['model'],metrics=result['metrics']))
+        db.commit()
+    return data
