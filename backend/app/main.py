@@ -57,8 +57,11 @@ def root():
 
 
 app.include_router(auth.router, prefix="/api")
-for module in (routes, maintenance, analytics, forecast, anomaly, reports):
-    app.include_router(module.router, prefix="/api", dependencies=[Depends(auth.staff)])
+# Public read-only data views keep the local demo usable without an account.
+# Routes that change data retain their own staff/operations dependencies.
+for module in (routes, analytics, forecast, anomaly, reports):
+    app.include_router(module.router, prefix="/api")
+app.include_router(maintenance.router, prefix="/api")
 
 
 app.include_router(ai_summary.router, prefix="/api")

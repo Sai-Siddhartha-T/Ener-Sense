@@ -1,4 +1,3 @@
-import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
 import { useEffect, useState, lazy, Suspense } from "react";
 import {
   BrowserRouter,
@@ -42,74 +41,6 @@ const names = {
   reports: "Reports",
   quality: "Quality",
 };
-
-function Login({ setUser }) {
-  const [error, setError] = useState("");
-  const clientId =
-    import.meta.env.VITE_GOOGLE_CLIENT_ID || window.__GOOGLE_CLIENT_ID__;
-  async function login(credential) {
-    setError("");
-    try {
-      setUser(
-        await api("/auth/google", { method: "POST", body: { credential } }),
-      );
-    } catch (e) {
-      setError(e.message);
-    }
-  }
-  return (
-    <div className="login">
-      <div className="intro">
-        <Brand />
-        <h1>
-          Energy
-          <br />
-          intelligence<span>.</span>
-        </h1>
-        <p>Explore the grid, from individual households to entire cities.</p>
-        <svg viewBox="0 0 600 220" aria-hidden="true">
-          {Array.from({ length: 32 }, (_, i) => (
-            <path
-              key={i}
-              fill="none"
-              stroke={i % 3 ? "#32bffd" : "#30f4c4"}
-              opacity={0.32 + i * 0.012}
-              d={`M0 ${90 + i * 3} C160 ${-90 + i * 7} 215 ${360 - i * 10} 350 ${125 - i * 3} S490 ${i * 8} 600 ${30 + i * 4}`}
-            />
-          ))}
-        </svg>
-      </div>
-      <section className="panel stack">
-        <small>Workspace access</small>
-        <h2>Continue with Google</h2>
-        <p>
-          Sign in or create your EnerSense account with your Google account.
-        </p>
-        {clientId ? (
-          <GoogleOAuthProvider clientId={clientId}>
-            <GoogleLogin
-              onSuccess={(result) =>
-                result.credential
-                  ? login(result.credential)
-                  : setError("Google did not return a sign-in credential.")
-              }
-              onError={() =>
-                setError("Google sign-in could not start. Please try again.")
-              }
-            />
-          </GoogleOAuthProvider>
-        ) : (
-          <p className="error" role="alert">
-            Google sign-in needs a Google OAuth client ID. Set
-            VITE_GOOGLE_CLIENT_ID in frontend/.env.local and GOOGLE_CLIENT_ID in
-            backend/.env, then restart both servers.
-          </p>
-        )}
-        <State error={error} />
-      </section>
-    </div>
-  );
-}
 
 function Workspace({ user, setUser }) {
   const path = useLocation().pathname.slice(1);
@@ -386,11 +317,17 @@ function Workspace({ user, setUser }) {
 }
 
 export default function App() {
-  const [user, setUser] = useState();
+  const [user, setUser] = useState(() => ({
+    name: "Guest",
+    role: "Administrator",
+    household: null,
+    guest: true,
+  }));
   useEffect(() => {
-    const expire = () => setUser(null);
+    const expire = () =>
+      setUser({ name: "Guest", role: "Administrator", household: null, guest: true });
     window.addEventListener("expired", expire);
-    api("/me").then(setUser).catch(expire);
+    api("/me").then(setUser).catch(() => {});
     return () => window.removeEventListener("expired", expire);
   }, []);
   return (
