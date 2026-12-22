@@ -14,5 +14,5 @@ export default function Anomalies({filters,version,refresh}){
  <State error={error}/>{!total&&<p>No flagged observations.</p>}{details.map(r=><Panel title={r.city+' / '+r.station+' · '+r.date} key={r.id} action={<Select label="Investigation" items={['Open','Acknowledged','Investigating','Resolved']} value={r.status} onChange={status=>update(r.id,status)}/>}>
  <div className="row"><span style={{color:r.severity==='High'?'var(--red)':'var(--amber)'}}>{r.severity} · {r.methods.join(' / ')}</span><b>{fmt(r.observed)} MWh · {fmt(r.deviation)}% deviation</b></div>
  <p>Reference range {r.expected.map(n=>fmt(n)).join(' – ')} MWh · {r.explanation}. {r.investigation}</p></Panel>)}
- <div className="row"><button disabled={!offset} onClick={()=>page(offset-10)}>Previous</button><button disabled={offset+10>=total} onClick={()=>page(offset+10)}>Next</button></div></>
+ <div className="row"><button disabled={!offset} onClick={()=>{page(offset-10);window.scrollTo(0,0)}}>Previous</button><button disabled={offset+10>=total} onClick={()=>{page(offset+10);window.scrollTo(0,0)}}>Next</button></div></>
 }

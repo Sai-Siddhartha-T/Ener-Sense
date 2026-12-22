@@ -1,7 +1,7 @@
-import {useMemo,useState,useRef,useLayoutEffect} from 'react'
+import {useMemo,useState,useRef,useLayoutEffect,useEffect} from 'react'
 import {Canvas,useFrame} from '@react-three/fiber'
 import {OrbitControls,Line,Stars} from '@react-three/drei'
-import {Color,Object3D,Vector3,CatmullRomCurve3,DoubleSide} from 'three'
+import {Color,Object3D,Vector3,CatmullRomCurve3} from 'three'
 import {useReducedMotion} from 'framer-motion'
 import {Maximize2,Minimize2,RotateCcw} from 'lucide-react'
 import {Boundary,gen,use,fmt,Select} from './Common'
@@ -62,11 +62,11 @@ function Wind({x,z,paused}){
  <group ref={blades} position={[0,2.58,.12]}>{[0,1,2].map(k=><group rotation-z={k*2*Math.PI/3} key={k}><mesh position={[0,.57,0]}><coneGeometry args={[.105,1.08,5]}/><meshStandardMaterial color="#c6ffff"/></mesh></group>)}
  <mesh><sphereGeometry args={[.12,10,10]}/><meshBasicMaterial color="#63f8d4"/></mesh></group></group>
 }
-function Flow({from,to,color,paused}){
+function Flow({from,to,color,paused,weight=1}){
  const curve=useMemo(()=>new CatmullRomCurve3([new Vector3(...from),new Vector3((from[0]+to[0])/2,2.7,(from[2]+to[2])/2),new Vector3(...to)]),[from,to])
  const dots=useRef()
  useFrame(({clock})=>{if(!paused)dots.current.children.forEach((m,i)=>curve.getPoint((clock.elapsedTime*.22+i/5)%1,m.position))})
- return <><Line points={curve.getPoints(32)} color={color} transparent opacity={.68} lineWidth={1.4}/><group ref={dots}>{[0,1,2,3,4].map(i=><mesh key={i} position={curve.getPoint(i/5)}><sphereGeometry args={[.065,8,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></>
+ return <><Line points={curve.getPoints(32)} color={color} transparent opacity={.68} lineWidth={weight*1.4}/><group ref={dots}>{[0,1,2,3,4].map(i=><mesh key={i} position={curve.getPoint(i/5)}><sphereGeometry args={[.065,8,8]}/><meshBasicMaterial color={color}/></mesh>)}</group></>
 }
 function World({stations,selected,pick,paused,labels}){
  const point=useMemo(()=>new Vector3(),[])
@@ -90,7 +90,7 @@ function World({stations,selected,pick,paused,labels}){
  <mesh><boxGeometry args={[1.65,.85,1]}/><meshStandardMaterial color={selected===r.station_id?'#2386db':'#285681'}/></mesh>
  {[-.5,0,.5].map(k=><mesh key={k} position={[k,.6,0]}><cylinderGeometry args={[.12,.2,.6,12]}/><meshStandardMaterial color="#8397b8"/></mesh>)}
  </group>
- <Flow from={[x,1.1,z]} to={[i*2-1,1.5,-1]} color="#61ddff" paused={paused}/></group>})}
+ <Flow from={[x,1.1,z]} to={[i*2-1,1.5,-1]} color={r.reliability==null?'#92a2b6':r.reliability<.8?'#ffc267':'#61ddff'} weight={.65+1.6*r[gen]/(stations.reduce((sum,s)=>sum+s[gen],0)||1)} paused={paused}/></group>})}
  <OrbitControls enablePan={false} minDistance={7} maxDistance={27} minPolarAngle={.4} maxPolarAngle={1.45} target={[0,.85,0]} enableDamping={!paused}/></>
 }
 function available(){
@@ -98,14 +98,19 @@ function available(){
 }
 export default function Twin({data,meta}){
  const [city,choose]=useState(data.cities[0].city),[selected,pick]=useState(''),[three,mode]=useState(available),[full,expand]=useState(false),[reset,home]=useState(0)
- const reduced=useReducedMotion(),labels=useRef([])
+ const reduced=useReducedMotion(),labels=useRef([]),scene=useRef(),[visible,setVisible]=useState(true)
+ useEffect(()=>{
+ const observer=new IntersectionObserver(([entry])=>setVisible(entry.isIntersecting))
+ observer.observe(scene.current)
+ return ()=>observer.disconnect()
+ },[])
  const stations=data.stations.filter(r=>meta.stations.some(s=>s.city===city&&s.station_id===r.station_id))
  const current=stations.find(x=>x.station_id===selected)||data.cities.find(c=>c.city===city)
  const flat=<div className="flat">{stations.map((r,i)=><button key={r.station_id} onClick={()=>pick(r.station_id)} title={'Mean reliability '+fmt(r.reliability,3)}>{r.station_id} · {fmt(r[gen])} MWh</button>)}<div>↓</div><b>{city} · {fmt(data.cities.find(r=>r.city===city)[use])} MWh used</b></div>
  return <section className={'panel twin '+(full?'expanded':'')}><div className="row"><h2>Smart city twin</h2><div className="row"><select aria-label="Twin city" value={city} onChange={e=>{choose(e.target.value);pick('')}}>{data.cities.map(c=><option key={c.city}>{c.city}</option>)}</select>
  <button title="Switch dimensions" onClick={()=>mode(!three)}>{three?'2D':'3D'}</button>
  <button title="Reset camera" onClick={()=>{home(reset+1);pick('')}}><RotateCcw/></button><button aria-label={full?'Minimize twin':'Expand twin'} onClick={()=>expand(!full)}>{full?<Minimize2/>:<Maximize2/>}</button></div></div>
- <div className="scene">{three?<Boundary fallback={flat}><Canvas key={reset} frameloop={reduced?'demand':'always'} dpr={[1,1.5]} camera={{position:[9,9,15],fov:36}} gl={{antialias:true}}><World labels={labels} stations={stations} selected={selected} pick={pick} paused={reduced}/></Canvas>{stations.map((r,i)=><button key={r.station_id} className="pin" ref={el=>labels.current[i]=el} title={fmt(r[gen])+' MWh generated · '+fmt(r.reliability,3)+' reliability'} onClick={()=>pick(r.station_id)}>{r.station_id}</button>)}</Boundary>:flat}</div>
+ <div className="scene" ref={scene}>{three?<Boundary fallback={flat}><Canvas key={reset} frameloop={reduced||!visible?'demand':'always'} dpr={[1,1.5]} camera={{position:[9,9,15],fov:36}} gl={{antialias:true}}><World labels={labels} stations={stations} selected={selected} pick={pick} paused={reduced}/></Canvas>{stations.map((r,i)=><button key={r.station_id} className="pin" ref={el=>labels.current[i]=el} title={fmt(r[gen])+' MWh generated · '+fmt(r.reliability,3)+' reliability'} onClick={()=>pick(r.station_id)}>{r.station_id}</button>)}</Boundary>:flat}</div>
  <div className="row"><b>{selected||city}</b><span>{fmt(current[gen])} generated · {fmt(current[use])} used (MWh)</span></div>
- <p>Illustrative layout and flows · Select a station to inspect readings</p></section>
+ <p>Illustrative flows · Width by generation share · Amber below 80% reliability</p></section>
 }
